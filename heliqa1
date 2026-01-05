@@ -1,0 +1,142 @@
+from aiogram import Bot, Dispatcher, types
+from aiogram.utils import executor
+import random
+
+API_TOKEN = "8535910463:AAF72V26L4kkV0SeI9os4DrrEdiDskMr7ww"
+
+bot = Bot(token=API_TOKEN)
+dp = Dispatcher(bot)
+
+# ------------------ ОБЩИЙ СПИСОК АНАЛИЗОВ ------------------
+BASE_ANALYSES = [
+    "ОАК", "Глюкоза", "АЛТ", "АСТ", "ТТГ",
+    "Витамин D", "Общий белок",
+    "ЛПНП", "ЛПВП", "Свободный Т4", "Антитела к ТПО"
+]
+
+# ------------------ СПИСОК ВОПРОСОВ ------------------
+QUESTIONS = [
+    ("q1", "Чувствуете ли вы постоянную усталость, даже после отдыха?"),
+    ("q2", "Бывает ли ощущение тумана в голове, сложности с концентрацией?"),
+    ("q3", "Чувствуете ли вы слабость или упадок сил в первой половине дня?"),
+    ("q4", "Возникает ли сонливость после еды?"),
+    ("q5", "Есть ли ощущение, что энергия резко падает к вечеру?"),
+    ("q6", "Трудно ли вам заснуть вечером?"),
+    ("q7", "Просыпаетесь ли вы ночью без причины?"),
+    ("q8", "Чувствуете ли тревожность или внутреннее напряжение?"),
+    ("q9", "Просыпаетесь ли вы уставшим даже после 7-8 часов сна?"),
+    ("q10", "Есть ли перепады настроения, связанные с циклом или гормональным фоном?"),
+    ("q11", "Есть ли снижение либидо или сексуального влечения?"),
+    ("q12", "Бывают ли нерегулярные циклы или гормональные симптомы?"),
+    ("q13", "Есть ли повышенная утомляемость и раздражительность?"),
+    ("q14", "Трудно ли вам восстанавливаться после тренировок?"),
+    ("q15", "Бывают ли мышечные боли или судороги?"),
+    ("q16", "Замечаете ли вы снижение выносливости или силы?"),
+    ("q17", "Часто ли вы болеете простудными заболеваниями?"),
+    ("q18", "Бывают ли затяжные воспаления или вялые болезни?"),
+    ("q19", "Есть ли аллергические реакции?"),
+    ("q20", "Есть ли ломкость ногтей или выпадение волос?"),
+    ("q21", "Есть ли сухость кожи или ухудшение зрения в сумерках?"),
+    ("q22", "Бывает ли раздражительность и усталость без причины?"),
+    ("q23", "Часто ли вы болеете в холодный сезон?"),
+    ("q24", "Есть ли вздутие, тяжесть или дискомфорт после еды?"),
+    ("q25", "Бывают ли боли в костях или ощущение хрупкости?")
+]
+
+# ------------------ МАППИНГ АНАЛИЗОВ ------------------
+ANALYSES_MAP = {
+    "q1": ["Ферритин"], "q2": ["Витамин B12"], "q3": ["Кортизол"], "q4": ["Инсулин"], "q5": ["Гликированный гемоглобин"],
+    "q6": ["Магний"], "q7": ["Кортизол"], "q8": ["Витамин B6"], "q9": ["Свободный Т3"],
+    "q10": ["Эстрадиол"], "q11": ["Тестостерон свободный"], "q12": ["ЛГ"], "q13": ["Пролактин"],
+    "q14": ["Омега-3 индекс"], "q15": ["Магний"], "q16": ["Коэнзим Q10"],
+    "q17": ["Иммуноглобулин IgG"], "q18": ["С-реактивный белок (ультрачувствительный)"], "q19": ["Иммуноглобулин IgE"],
+    "q20": ["Цинк"], "q21": ["Витамин A"], "q22": ["Витамин B9"], "q23": ["Витамин C"],
+    "q24": ["Гастропанель"], "q25": ["Паратиреоидный гормон"]
+}
+
+# ------------------ ЦЕНЫ НА АНАЛИЗЫ ------------------
+ANALYSIS_PRICES = {a: random.randint(1, 100) for a in BASE_ANALYSES}
+for lst in ANALYSES_MAP.values():
+    for a in lst:
+        if a not in ANALYSIS_PRICES:
+            ANALYSIS_PRICES[a] = random.randint(1, 100)
+
+# ------------------ СТЕЙТЫ ------------------
+user_answers = {}
+user_step = {}
+
+# ------------------ КЛАВИАТУРЫ ------------------
+def answer_keyboard():
+    kb = types.ReplyKeyboardMarkup(resize_keyboard=True)
+    kb.add("Нет", "Иногда", "Да")
+    return kb
+
+def package_keyboard():
+    kb = types.ReplyKeyboardMarkup(resize_keyboard=True)
+    kb.add("Базовый", "Средний", "Максимальный")
+    return kb
+
+# ------------------ ЛОГИКА БОТА ------------------
+@dp.message_handler(commands=["start"])
+async def start(message: types.Message):
+    user_answers[message.from_user.id] = {}
+    user_step[message.from_user.id] = 0
+    await message.answer("Heliqa - персональный подбор чекапа\n\nОтветьте на вопросы:", reply_markup=answer_keyboard())
+    await ask_next(message)
+
+async def ask_next(message):
+    step = user_step[message.from_user.id]
+    if step < len(QUESTIONS):
+        await message.answer(QUESTIONS[step][1], reply_markup=answer_keyboard())
+    else:
+        await message.answer("Опрос завершён. Выберите тариф:", reply_markup=package_keyboard())
+
+@dp.message_handler(lambda m: m.text in ["Нет", "Иногда", "Да"])
+async def handle_answer(message: types.Message):
+    uid = message.from_user.id
+    step = user_step[uid]
+    if step < len(QUESTIONS):
+        key = QUESTIONS[step][0]
+        user_answers[uid][key] = message.text
+        user_step[uid] += 1
+        await ask_next(message)
+
+async def show_result(message, level):
+    uid = message.from_user.id
+    result = set(BASE_ANALYSES)  # базовые анализы всегда включаем
+
+    # добавляем дополнительные анализы по тарифу
+    if level == "middle":
+        for q, answer in user_answers[uid].items():
+            if answer == "Да":
+                result.update(ANALYSES_MAP.get(q, []))
+    elif level == "max":
+        for q, answer in user_answers[uid].items():
+            if answer in ["Да", "Иногда"]:
+                result.update(ANALYSES_MAP.get(q, []))
+
+    total = sum(ANALYSIS_PRICES.get(a, 0) for a in result)
+    text = "Ваш список анализов:\n\n"
+    for a in sorted(result):
+        text += f"{a} — {ANALYSIS_PRICES[a]} ₽\n"
+    text += f"\n💰 Итого: {total} ₽"
+    text += "\n\nОплатить можно по ссылке: https://heliqa.ru/payment"
+
+    await message.answer(text)
+
+# ------------------ ОБРАБОТКА ТАРИФОВ ------------------
+@dp.message_handler(lambda m: "Базовый" in m.text)
+async def base(message: types.Message):
+    await show_result(message, "base")
+
+@dp.message_handler(lambda m: "Средний" in m.text)
+async def middle(message: types.Message):
+    await show_result(message, "middle")
+
+@dp.message_handler(lambda m: "Максимальный" in m.text)
+async def max_(message: types.Message):
+    await show_result(message, "max")
+
+# ------------------ СТАРТ БОТА ------------------
+if __name__ == "__main__":
+    executor.start_polling(dp, skip_updates=True)
